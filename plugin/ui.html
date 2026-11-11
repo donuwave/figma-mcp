@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px system-ui;padding:12px}input{box-sizing:border-box;width:100%;margin:8px 0;padding:8px}button{padding:6px;margin:2px}#status{margin-top:12px}</style></head><body>
+<strong>Local Figma MCP · read only</strong>
+<input id="token" type="password" placeholder="Token from figma-local-mcp pair" autocomplete="off">
+<button id="connect">Connect</button><button id="disconnect">Disconnect</button><button id="hide">Hide</button><button id="forget">Forget pairing</button>
+<div id="status">Connecting…</div>
+<script>
+let socket, retry, attempts = 0, enabled = false;
+const pending = new Map();
+const status = document.getElementById('status');
+const input = document.getElementById('token');
+const send = message => parent.postMessage({ pluginMessage: message }, '*');
+function clearPending() { for (const job of pending.values()) clearTimeout(job.timer); pending.clear(); }
+function stop() { enabled = false; clearTimeout(retry); const previous = socket; socket = undefined; previous?.close(); clearPending(); }
+function connect() {
+  if (!enabled) return;
+  const token = input.value.trim();
+  const next = new WebSocket('ws://localhost:3847/?token=' + encodeURIComponent(token));
+  socket = next;
+  next.onopen = () => {
+    if (socket !== next) return;
+    attempts = 0; status.textContent = 'Connected. Window hidden; plugin remains running.';
+    send({ type: 'paired', token });
+  };
+  next.onerror = () => {};
+  next.onclose = event => {
+    if (socket !== next) return;
+    clearPending();
+    if (event.code === 1008) { enabled = false; status.textContent = 'Another plugin is connected. Disconnect it first.'; send({ type: 'show' }); return; }
+    status.textContent = 'Disconnected. Retrying automatically. Check that the MCP server is running and the token matches.';
+    if (++attempts === 3) send({ type: 'show' });
+    if (enabled) retry = setTimeout(connect, Math.min(1000 * 2 ** Math.min(attempts - 1, 4), 15000));
+  };
+  next.onmessage = event => {
+    if (socket !== next) return;
+    try {
+      const request = JSON.parse(event.data);
+      if (typeof request.id !== 'string' || typeof request.action !== 'string') return;
+      const timer = setTimeout(() => {
+        const job = pending.get(request.id);
+        if (!job) return;
+        pending.delete(request.id);
+        if (next.readyState === WebSocket.OPEN) next.send(JSON.stringify({ id: request.id, error: 'Figma sandbox timed out' }));
+      }, 25000);
+      pending.set(request.id, { socket: next, timer });
+      send({ type: 'request', request });
+    } catch (_) { status.textContent = 'Invalid bridge message.'; }
+  };
+}
+document.getElementById('connect').onclick = () => {
+  if (!/^[a-f0-9]{64}$/.test(input.value.trim())) { status.textContent = 'Paste the 64-character pairing token.'; return; }
+  stop(); attempts = 0; enabled = true; connect();
+};
+document.getElementById('disconnect').onclick = () => { stop(); status.textContent = 'Disconnected manually.'; };
+document.getElementById('hide').onclick = () => send({ type: 'hide' });
+document.getElementById('forget').onclick = () => { stop(); input.value = ''; send({ type: 'forget' }); status.textContent = 'Pairing forgotten.'; };
+window.onmessage = event => {
+  const response = event.data?.pluginMessage;
+  if (response?.type === 'settings') {
+    input.value = response.token;
+    if (/^[a-f0-9]{64}$/.test(response.token)) { enabled = true; connect(); }
+    else { status.textContent = 'Paste the token from figma-local-mcp pair.'; send({ type: 'show' }); }
+    return;
+  }
+  if (response?.type !== 'response') return;
+  const job = pending.get(response.id);
+  if (!job || job.socket !== socket) return;
+  clearTimeout(job.timer); pending.delete(response.id);
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(response));
+};
+send({ type: 'ready' });
+</script></body></html>

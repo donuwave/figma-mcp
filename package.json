@@ -1,0 +1,33 @@
+{
+  "name": "figma-local-mcp",
+  "version": "0.2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "pair": "node server/pair.mjs",
+    "test": "node --test",
+    "check": "node --check server/index.mjs && node --check server/cli.mjs && node --check plugin/code.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
+  },
+  "description": "Local read-only Figma MCP bridge with persistent pairing",
+  "bin": {
+    "figma-local-mcp": "server/cli.mjs"
+  },
+  "files": [
+    "server/",
+    "plugin/",
+    "README.md"
+  ],
+  "keywords": [
+    "figma",
+    "mcp",
+    "model-context-protocol"
+  ]
+}

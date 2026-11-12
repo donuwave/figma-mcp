@@ -1,8 +1,23 @@
 figma.showUI(__html__, { width: 360, height: 260, visible: false });
 const fields = ['x','y','width','height','visible','opacity','rotation','relativeTransform','absoluteTransform','fills','strokes','strokeWeight','effects','cornerRadius','layoutMode','layoutSizingHorizontal','layoutSizingVertical','primaryAxisAlignItems','counterAxisAlignItems','itemSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','constraints','characters','fontSize','fontName','lineHeight','letterSpacing','textAlignHorizontal','textAutoResize','boundVariables','reactions'];
+const motionFields = ['animations', 'manualKeyframeTracks', 'animationStyles', 'timelines'];
+function readMotion(node) {
+  const result = { available: false, data: {}, errors: [] };
+  for (const field of motionFields) {
+    try {
+      const value = node[field];
+      if (value === undefined || typeof value === 'symbol') continue;
+      result.data[field] = JSON.parse(JSON.stringify(value));
+      result.available = true;
+    } catch (error) {
+      result.errors.push({ field, message: String(error.message || error) });
+    }
+  }
+  return result;
+}
 function serialise(node, depth, budget) {
   if (budget.left-- <= 0) return { id: node.id, truncated: true };
-  const result = { id: node.id, name: node.name, type: node.type };
+  const result = { id: node.id, name: node.name, type: node.type, motion: readMotion(node) };
   for (const field of fields) {
     try { const value = node[field]; if (value !== undefined && typeof value !== 'symbol') result[field] = JSON.parse(JSON.stringify(value)); } catch (_) {}
   }

@@ -9,7 +9,7 @@ try {
   else if (command === 'pair') await import('./pair.mjs');
   else if (command === 'doctor') {
     const { port } = getSettings();
-    console.log(JSON.stringify({ node: process.version, settings: settingsPath(), bridge: `ws://localhost:${port}`, note: 'Start the server through your MCP client. Only one server can own the port.' }, null, 2));
+    console.log(JSON.stringify({ node: process.version, settings: settingsPath(), bridge: `ws://localhost:${port}`, note: 'MCP clients share one background bridge on this port.' }, null, 2));
   } else if (command === 'link') console.log(JSON.stringify(parseFigmaLink(argument), null, 2));
   else if (command === 'plugin') {
     if (!argument) throw new Error('Usage: figma-local-mcp plugin <new-directory>');

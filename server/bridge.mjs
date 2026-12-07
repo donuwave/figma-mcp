@@ -1,10 +1,12 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 
 export function createBridge({ port, token, timeoutMs = 30000 }) {
   let client;
   const pending = new Map();
-  const server = new WebSocketServer({ host: '127.0.0.1', port, maxPayload: 32 * 1024 * 1024,
+  const server = createServer();
+  const sockets = new WebSocketServer({ server, maxPayload: 32 * 1024 * 1024,
     verifyClient: ({ req }) => {
       const origin = req.headers.origin;
       if (origin && !['null', 'https://www.figma.com', 'https://www.figma.com:443'].includes(origin)) return false;
@@ -16,7 +18,7 @@ export function createBridge({ port, token, timeoutMs = 30000 }) {
     for (const job of pending.values()) { clearTimeout(job.timer); job.reject(new Error('Figma plugin disconnected')); }
     pending.clear();
   };
-  server.on('connection', socket => {
+  sockets.on('connection', socket => {
     if (client?.readyState === WebSocket.OPEN) { socket.close(1008, 'Another plugin is already connected'); return; }
     client = socket;
     socket.on('error', () => {});
@@ -31,6 +33,7 @@ export function createBridge({ port, token, timeoutMs = 30000 }) {
       else job.resolve(message.result);
     });
   });
+  server.listen(port, '127.0.0.1');
   return {
     server,
     connected: () => client?.readyState === WebSocket.OPEN,
@@ -45,6 +48,11 @@ export function createBridge({ port, token, timeoutMs = 30000 }) {
         });
       });
     },
-    close() { rejectPending(); client?.terminate(); return new Promise(resolve => server.close(resolve)); }
+    close() {
+      rejectPending();
+      client?.terminate();
+      sockets.close();
+      return new Promise(resolve => server.close(resolve));
+    }
   };
 }
